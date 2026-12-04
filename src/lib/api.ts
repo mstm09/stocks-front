@@ -20,6 +20,19 @@ export const api = createClient<paths>({
   fetch: (request) => globalThis.fetch(request),
 })
 
+/** APIにつながらないとき（APIが止まっている、ネットワークが切れているなど）のメッセージ。 */
+export const NETWORK_ERROR_MESSAGE =
+  'APIにつながりません。stock-analysis のAPIが動いているか確認してください'
+
+// fetch 自体が失敗したとき（ブラウザの英語のメッセージ「Failed to fetch」など）を、
+// 日本語の ApiError（status 0）に変える（FE-31）。画面の切り替えなどで取り消したもの（AbortError）は、そのまま。
+api.use({
+  onError({ error }) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    return new ApiError(0, NETWORK_ERROR_MESSAGE)
+  },
+})
+
 // 開発中に API_TOKEN を使うときだけ、.env.local の VITE_API_TOKEN を送る。
 // 注意: VITE_ で始まる値はビルド結果に埋め込まれ、ブラウザから見える。本番では nginx 側でヘッダーを付ける。
 const token = import.meta.env.VITE_API_TOKEN
@@ -66,4 +79,15 @@ function errorMessage(error: unknown, status: number): string {
   }
   if (status === 401) return '認証が必要です（API_TOKEN を確認してください）'
   return `APIがエラーを返しました（${status}）`
+}
+
+/**
+ * 読み込みに失敗したとき、やり直すか（TanStack Query の `retry`）。
+ * やり直して直る見込みがあるもの（つながらない・5xx）だけ、1回やり直す。
+ * 404（データがない）や 400・422（入力の誤り）は、やり直しても同じなので、すぐエラーを出す。
+ */
+export function shouldRetry(failureCount: number, error: unknown): boolean {
+  if (failureCount >= 1) return false
+  if (error instanceof ApiError) return error.status === 0 || error.status >= 500
+  return true
 }
