@@ -45,15 +45,16 @@ function mockApi() {
 }
 
 /** その見出しの区画（section）を返す。 */
+/** 区画を探す。画面はURLを開いてから読み込むので（FE-32）、出るまで待つ。 */
 function section(name: RegExp) {
-  return screen.getByRole('region', { name })
+  return screen.findByRole('region', { name })
 }
 
 test('騰落と業種ランキングを出す', async () => {
   mockApi()
   renderApp('/market')
 
-  const breadth = within(section(/騰落/))
+  const breadth = within(await section(/騰落/))
   expect(await breadth.findByText('2103')).toBeInTheDocument()
   // 比率は、均衡を1とする倍率。1より大きい（値上がりが多い）ときは赤
   expect(breadth.getByText('1.27')).toHaveClass('text-up')
@@ -61,7 +62,7 @@ test('騰落と業種ランキングを出す', async () => {
   // 値下がりが0の期間は、比率を出さない
   expect(within(breadth.getAllByRole('row')[2]).getByText('-')).toBeInTheDocument()
 
-  const sectors = within(section(/業種別/))
+  const sectors = within(await section(/業種別/))
   expect(await sectors.findByText('海運業')).toBeInTheDocument()
   expect(sectors.getByText('+1.25%')).toHaveClass('text-up')
   expect(sectors.getByText('-0.80%')).toHaveClass('text-down')
